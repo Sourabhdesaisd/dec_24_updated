@@ -12,7 +12,7 @@
 //                        (NCO: 1-clk pulse at the input bit centre;  no-NCO: toggling clock)
 //
 // Clock requirement differs per build:
-//   NCO    : clk = 480 MHz (LS/FS), 1.92 GHz (HS, 4 samples/bit)
+//   NCO    : clk = 480 MHz for all speeds (HS divides it by 2 internally: 240 MHz)
 //   no-NCO : clk = 480 MHz for all speeds (HS retimer samples on the negedge)
 //==============================================================================
 module usb_cdr_sel #(
@@ -51,3 +51,4 @@ module usb_cdr_sel #(
     );
 `endif
 endmodule
+
