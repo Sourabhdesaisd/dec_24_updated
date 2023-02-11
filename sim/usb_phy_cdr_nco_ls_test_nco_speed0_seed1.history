@@ -1,0 +1,1 @@
+s1(11Feb2023:22:06:55):  xrun -64bit -uvm -sv -timescale 1ps/1fs +define+USE_NCO_CDR -f files.f -top top_tb +UVM_TESTNAME=usb_phy_cdr_nco_ls_test +USB_SPEED=0 +PACKETS=500 -svseed 1 -access +rwc -l usb_phy_cdr_nco_ls_test_nco_speed0_seed1.log 

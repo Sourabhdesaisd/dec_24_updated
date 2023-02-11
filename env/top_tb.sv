@@ -219,59 +219,101 @@ module top_tb #(
 
 
   // ----------------------------------------------------------
-  // CDR first-strobe alignment observations
-  // ----------------------------------------------------------
-
-  assign vif.cdr_edge_detect =
-    dut.dut_cdr.u_cdr_fs_ls.edge_detect;
-
-  assign vif.cdr_dp_out =
-    dut.d_plus;
-
-  assign vif.cdr_dm_out =
-    dut.d_minus;
-
-
-  // ----------------------------------------------------------
-  // HS CDR retimer and speed-mux observations
+  // CDR observations
   //
-  // Line-state vectors use {D+, D-}.
+  // The functional observations below use the stable phy_top-level
+  // CDR outputs. Only the edge-detect tap is implementation-specific.
+  // The compile-time branch follows usb_cdr_sel's USE_NCO_CDR choice.
+  //
+  // Current NCO verification scope: LS and FS. NCO HS retimer taps
+  // are not applicable and are tied low; do not run NCO HS tests.
   // ----------------------------------------------------------
 
+  assign vif.cdr_dp_out = dut.d_plus;
+  assign vif.cdr_dm_out = dut.d_minus;
+
+`ifdef USE_NCO_CDR
+
+  // usb_cdr_sel instantiates usb2_cdr_top as u_cdr in NCO mode.
+  // edge_w is the NCO implementation's registered-domain edge input
+  // (rx_s XOR rx_s_d); do not reference the non-NCO u_cdr_fs_ls path.
+  assign vif.cdr_edge_detect = dut.dut_cdr.u_cdr.edge_w;
+
+  // NCO has one LS/FS datapath, not separate FS/LS and HS retimers.
+  // Keep legacy retimer-only interface taps deterministic while HS
+  // verification is excluded from this NCO configuration.
+  assign vif.cdr_impl_nco       = 1'b1;
+  assign vif.cdr_nco_taps_valid = 1'b1;
+  assign vif.cdr_nco_ce         = dut.dut_cdr.u_cdr.ce;
+  assign vif.cdr_nco_locked     = dut.dut_cdr.u_cdr.locked;
+  assign vif.cdr_nco_lock_state = dut.dut_cdr.u_cdr.fsm_state;
+
+  assign vif.cdr_is_hs       = dut.dut_cdr.u_cdr.is_hs;
+  assign vif.cdr_hs_en       = 1'b0;
+  assign vif.cdr_fsls_en     = ~dut.dut_cdr.u_cdr.is_hs;
+  assign vif.cdr_hs_meta     = 2'b00;
+  assign vif.cdr_hs_ff       = 2'b00;
+  assign vif.cdr_hs_out      = 2'b00;
+  assign vif.cdr_fsls_out    = {dut.d_plus, dut.d_minus};
+  assign vif.cdr_hs_strobe   = 1'b0;
+  assign vif.cdr_fsls_strobe = dut.recovered_bit_clk;
+
+`else
+
+  // NCO-only diagnostics are not available in the counter-based CDR.
+  // Mark them invalid rather than inventing lock/CE status from unrelated
+  // non-NCO implementation signals.
+  assign vif.cdr_impl_nco       = 1'b0;
+  assign vif.cdr_nco_taps_valid = 1'b0;
+  assign vif.cdr_nco_ce         = 1'b0;
+  assign vif.cdr_nco_locked     = 1'b0;
+  assign vif.cdr_nco_lock_state = 2'b00;
+
+  // Non-NCO hierarchy includes the usb_cdr_sel.u_cdr wrapper level.
+  // The previous testbench omitted this level and therefore referenced
+  // paths that do not exist in the current RTL hierarchy.
+  assign vif.cdr_edge_detect =
+    dut.dut_cdr.u_cdr.u_cdr_fs_ls.edge_detect;
+
+  // Existing non-NCO HS retimer observations. These remain available
+  // for the existing non-NCO regression; they are not used to verify
+  // NCO HS behavior.
   assign vif.cdr_is_hs =
-    dut.dut_cdr.is_hs;
+    dut.dut_cdr.u_cdr.is_hs;
 
   assign vif.cdr_hs_en =
-    dut.dut_cdr.u_cdr_hs.en;
+    dut.dut_cdr.u_cdr.u_cdr_hs.en;
 
   assign vif.cdr_fsls_en =
-    dut.dut_cdr.u_cdr_fs_ls.en;
+    dut.dut_cdr.u_cdr.u_cdr_fs_ls.en;
 
   assign vif.cdr_hs_meta = {
-    dut.dut_cdr.u_cdr_hs.dp_meta,
-    dut.dut_cdr.u_cdr_hs.dm_meta
+    dut.dut_cdr.u_cdr.u_cdr_hs.dp_meta,
+    dut.dut_cdr.u_cdr.u_cdr_hs.dm_meta
   };
 
   assign vif.cdr_hs_ff = {
-    dut.dut_cdr.u_cdr_hs.dp_ff,
-    dut.dut_cdr.u_cdr_hs.dm_ff
+    dut.dut_cdr.u_cdr.u_cdr_hs.dp_ff,
+    dut.dut_cdr.u_cdr.u_cdr_hs.dm_ff
   };
 
   assign vif.cdr_hs_out = {
-    dut.dut_cdr.hs_dp_out,
-    dut.dut_cdr.hs_dm_out
+    dut.dut_cdr.u_cdr.hs_dp_out,
+    dut.dut_cdr.u_cdr.hs_dm_out
   };
 
   assign vif.cdr_fsls_out = {
-    dut.dut_cdr.fsls_dp_out,
-    dut.dut_cdr.fsls_dm_out
+    dut.dut_cdr.u_cdr.fsls_dp_out,
+    dut.dut_cdr.u_cdr.fsls_dm_out
   };
 
   assign vif.cdr_hs_strobe =
-    dut.dut_cdr.hs_strobe;
+    dut.dut_cdr.u_cdr.hs_strobe;
 
   assign vif.cdr_fsls_strobe =
-    dut.dut_cdr.fsls_strobe;
+    dut.dut_cdr.u_cdr.fsls_strobe;
+
+`endif
 
 
   // ----------------------------------------------------------
@@ -327,3 +369,4 @@ module top_tb #(
   end
 
 endmodule
+

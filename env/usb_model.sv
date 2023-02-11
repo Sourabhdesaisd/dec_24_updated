@@ -5,6 +5,63 @@ class usb_model;
     if (speed == LS) return j ? 2'b01 : 2'b10;
     return j ? 2'b10 : 2'b01;
   endfunction
+
+  // Return the nominal USB line bit rate in bits/second.
+  // These values describe the independent transmitting peer, not the DUT
+  // clock or its recovered strobe.
+  static function real nominal_bit_rate_hz(speed_t speed);
+    case (speed)
+      LS:      return 1.5e6;
+      FS:      return 12.0e6;
+      HS:      return 480.0e6;
+      default: return 0.0;
+    endcase
+  endfunction
+
+  // Return the independent peer's bit period in picoseconds.
+  // Positive ppm means a faster transmitter and therefore a shorter period.
+  // The caller supplies the time delay using: #(period_ps * 1ps).
+  // A zero return indicates an invalid speed or an invalid frequency scale.
+  static function real bit_period_ps(
+    input speed_t speed,
+    input real frequency_offset_ppm = 0.0
+  );
+    real rate_hz;
+    real frequency_scale;
+
+    rate_hz = nominal_bit_rate_hz(speed);
+    frequency_scale = 1.0 + (frequency_offset_ppm / 1.0e6);
+
+    if ((rate_hz <= 0.0) || (frequency_scale <= 0.0))
+      return 0.0;
+
+    return 1.0e12 / (rate_hz * frequency_scale);
+  endfunction
+
+  // USB transmitter frequency-tolerance limits used by timing tests.
+  // This helper reports the specification limit; it does not clamp stimulus.
+  static function real frequency_tolerance_ppm(speed_t speed);
+    case (speed)
+      LS:      return 15000.0;
+      FS:      return 2500.0;
+      HS:      return 500.0;
+      default: return 0.0;
+    endcase
+  endfunction
+
+  static function bit frequency_offset_in_range(
+    input speed_t speed,
+    input real frequency_offset_ppm
+  );
+    real limit_ppm;
+
+    limit_ppm = frequency_tolerance_ppm(speed);
+    if (limit_ppm <= 0.0)
+      return 1'b0;
+
+    return ((frequency_offset_ppm >= -limit_ppm) &&
+            (frequency_offset_ppm <=  limit_ppm));
+  endfunction
   static function void encode(usb_packet p, ref logic [1:0] wire_bits[$]);
     bit raw[$], j, bit_value;
     int ones, n_sync;
@@ -31,8 +88,16 @@ class usb_model;
       wire_bits.push_back(symbol(p.speed,1));
     end
   endfunction
+  // Legacy convenience for tests that intentionally express timing in
+  // 480 MHz reference-clock counts. New peer-driver timing must use
+  // bit_period_ps() so stimulus is not derived from the DUT clock.
   static function int clocks_per_bit(speed_t speed);
-    case(speed) LS: return 320; FS: return 40; HS: return 1; default: return 0; endcase
+    case (speed)
+      LS:      return 320;
+      FS:      return 40;
+      HS:      return 1;
+      default: return 0;
+    endcase
   endfunction
 endclass
 
@@ -64,3 +129,4 @@ class usb_packet_builder;
     return p;
   endfunction
 endclass
+

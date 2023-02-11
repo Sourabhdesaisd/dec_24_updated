@@ -87,12 +87,87 @@ class usb_coverage extends uvm_subscriber #(usb_packet);
     reset_activity: cross op, tx, rx;
   endgroup
 
+  // CDR implementation/speed coverage is restricted to LS and FS for the
+  // current NCO bring-up.  HS is intentionally excluded until the clock
+  // architecture is confirmed by the RTL designers.
+  covergroup cdr_implementation_cg with function sample(int implementation,
+                                                          int speed);
+    option.per_instance = 1;
+    cp_implementation: coverpoint implementation {
+      bins non_nco = {0};
+      bins nco     = {1};
+    }
+    cp_speed: coverpoint speed {
+      bins ls = {0};
+      bins fs = {1};
+      ignore_bins hs = {2};
+    }
+    implementation_x_speed: cross cp_implementation, cp_speed;
+  endgroup
+
+  // Lock states are sampled only when real NCO taps are available.  The
+  // non-NCO build is not falsely counted as IDLE just because its diagnostic
+  // interface defaults to zero.
+  covergroup nco_lock_cg with function sample(int speed, int lock_state,
+                                               bit locked);
+    option.per_instance = 1;
+    cp_speed: coverpoint speed {
+      bins ls = {0};
+      bins fs = {1};
+      ignore_bins hs = {2};
+    }
+    cp_lock_state: coverpoint lock_state {
+      bins idle    = {0};
+      bins acquire = {1};
+      bins track   = {2};
+      bins loss    = {3};
+    }
+    cp_locked: coverpoint locked { bins unlocked = {0}; bins locked = {1}; }
+    speed_x_state: cross cp_speed, cp_lock_state;
+  endgroup
+
+  // Sample the NCO CE level once per PHY clock.  This records LS's divided
+  // CE activity and FS's continuously asserted CE without assuming HS.
+  covergroup nco_ce_cg with function sample(int speed, bit ce_value);
+    option.per_instance = 1;
+    cp_speed: coverpoint speed {
+      bins ls = {0};
+      bins fs = {1};
+      ignore_bins hs = {2};
+    }
+    cp_ce: coverpoint ce_value { bins inactive = {0}; bins active = {1}; }
+    speed_x_ce: cross cp_speed, cp_ce;
+  endgroup
+
+  // Recovered-bit strobe interval coverage.  This is coverage only; the
+  // independent checker/assertions remain responsible for pass/fail timing.
+  // Nominal intervals are 320 PHY clocks in LS and 40 PHY clocks in FS.
+  covergroup nco_strobe_interval_cg with function sample(int speed,
+                                                          int interval_cycles);
+    option.per_instance = 1;
+    cp_speed: coverpoint speed {
+      bins ls = {0};
+      bins fs = {1};
+      ignore_bins hs = {2};
+    }
+    cp_interval: coverpoint interval_cycles {
+      bins fs_nominal = {40};
+      bins fs_near    = {[38:39], [41:42]};
+      bins ls_nominal = {320};
+      bins ls_near    = {[318:319], [321:322]};
+      bins other      = default;
+    }
+    speed_x_interval: cross cp_speed, cp_interval;
+  endgroup
+
   function new(string n, uvm_component p);
     super.new(n,p);
     tx_imp=new("tx_imp",this); rx_imp=new("rx_imp",this);
     rx_observed_imp=new("rx_observed_imp",this);
     packet_cg=new(); control_cg=new(); test_request_cg=new();
     rx_event_cg=new(); reset_cg=new();
+    cdr_implementation_cg=new(); nco_lock_cg=new();
+    nco_ce_cg=new(); nco_strobe_interval_cg=new();
   endfunction
 
   function void build_phase(uvm_phase phase);
@@ -153,9 +228,80 @@ class usb_coverage extends uvm_subscriber #(usb_packet);
     logic prev_sync, prev_bus_reset, prev_overflow, prev_error, prev_underrun;
     logic prev_tm_active, prev_tx_valid; logic [7:0] prev_sel; speed_t prev_speed;
     int cap, op;
+    bit cdr_cfg_armed=0;
+    bit nco_state_armed=0;
+    bit nco_have_strobe=0;
+    bit prev_nco_strobe=0;
+    logic prev_cdr_impl;
+    speed_t prev_cdr_speed;
+    logic [1:0] prev_nco_state;
+    int nco_strobe_age=0;
     forever begin
       @(posedge vif.clk);
       #0.001; // 1 fs at usb_tb_pkg timescale 1ps/1fs
+      if (vif.rst_n !== 1'b1) begin
+        cdr_cfg_armed=0;
+        nco_state_armed=0;
+        nco_have_strobe=0;
+        prev_nco_strobe=0;
+        nco_strobe_age=0;
+      end else begin
+        // Record implementation/speed only when both values are known and
+        // the active speed is LS or FS.  No HS NCO bin is sampled here.
+        if (!$isunknown({vif.cdr_impl_nco, vif.phy_speed}) &&
+            (int'(vif.phy_speed) == 0 || int'(vif.phy_speed) == 1)) begin
+          if (!cdr_cfg_armed || prev_cdr_impl !== vif.cdr_impl_nco ||
+              prev_cdr_speed !== vif.phy_speed) begin
+            cdr_implementation_cg.sample(int'(vif.cdr_impl_nco),
+                                         int'(vif.phy_speed));
+            cdr_cfg_armed=1;
+            prev_cdr_impl=vif.cdr_impl_nco;
+            prev_cdr_speed=vif.phy_speed;
+          end
+
+          if (vif.cdr_impl_nco === 1'b1 &&
+              vif.cdr_nco_taps_valid === 1'b1) begin
+            nco_ce_cg.sample(int'(vif.phy_speed), vif.cdr_nco_ce);
+
+            if (!$isunknown({vif.cdr_nco_lock_state,
+                             vif.cdr_nco_locked})) begin
+              if (!nco_state_armed ||
+                  prev_nco_state !== vif.cdr_nco_lock_state) begin
+                nco_lock_cg.sample(int'(vif.phy_speed),
+                                   int'(vif.cdr_nco_lock_state),
+                                   vif.cdr_nco_locked);
+                prev_nco_state=vif.cdr_nco_lock_state;
+                nco_state_armed=1;
+              end
+            end
+
+            // Count core-clock periods between rising edges of the one-cycle
+            // recovered strobe.  This is intentionally not used as an
+            // expected-data source or as a functional pass/fail decision.
+            if (nco_have_strobe)
+              nco_strobe_age++;
+            if (vif.cdr_strobe === 1'b1 && !prev_nco_strobe) begin
+              if (nco_have_strobe)
+                nco_strobe_interval_cg.sample(int'(vif.phy_speed),
+                                              nco_strobe_age);
+              nco_have_strobe=1;
+              nco_strobe_age=0;
+            end
+            prev_nco_strobe=(vif.cdr_strobe === 1'b1);
+          end else begin
+            nco_have_strobe=0;
+            nco_strobe_age=0;
+            prev_nco_strobe=0;
+            nco_state_armed=0;
+          end
+        end else begin
+          cdr_cfg_armed=0;
+          nco_state_armed=0;
+          nco_have_strobe=0;
+          prev_nco_strobe=0;
+          nco_strobe_age=0;
+        end
+      end
       if (!armed) begin
         armed=1;
       end else begin
@@ -204,3 +350,4 @@ class usb_coverage extends uvm_subscriber #(usb_packet);
     end
   endtask
 endclass
+

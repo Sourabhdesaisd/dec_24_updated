@@ -122,6 +122,19 @@ interface usb_if(input logic clk);
   logic cdr_dp_out;
   logic cdr_dm_out;
 
+  // Compile-time CDR implementation identification and NCO-only diagnostics.
+  // cdr_impl_nco is 1 when USE_NCO_CDR is defined, otherwise 0.
+  // cdr_nco_taps_valid is 1 only when the NCO diagnostic taps are connected.
+  // The NCO lock-state encoding follows nco_lock_fsm.sv:
+  //   2'b00 = IDLE, 2'b01 = ACQUIRE, 2'b10 = TRACK, 2'b11 = LOSS.
+  // These are observation-only signals; they must never drive DUT behavior
+  // or be used to generate expected RX data.
+  logic       cdr_impl_nco;
+  logic       cdr_nco_taps_valid;
+  logic       cdr_nco_ce;
+  logic       cdr_nco_locked;
+  logic [1:0] cdr_nco_lock_state;
+
 
   // ----------------------------------------------------------
   // HS CDR retimer and speed-mux observations
@@ -161,3 +174,4 @@ interface usb_if(input logic clk);
   logic ctrl_line_j;
 
 endinterface
+
