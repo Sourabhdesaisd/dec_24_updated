@@ -829,6 +829,14 @@ def simulate_test(
 
     ]
 
+    # Makefile passes the implementation through the environment. Keep the
+    # default identical to the original non-NCO regression.
+    cdr_impl = os.environ.get("CDR_IMPL", "non_nco")
+    if cdr_impl == "nco":
+        cmd.append("+define+USE_NCO_CDR")
+    elif cdr_impl != "non_nco":
+        raise ValueError("Unsupported CDR_IMPL: {}".format(cdr_impl))
+
     cmd.extend(extra_args)
 
     # --------------------------------------------------------

@@ -740,6 +740,11 @@ endclass
 class usb_phy_tx_random_traffic_test extends usb_base_test;
   `uvm_component_utils(usb_phy_tx_random_traffic_test)
   int count=500;
+`ifdef USE_NCO_CDR
+  localparam int ACTIVE_SPEEDS=2;
+`else
+  localparam int ACTIVE_SPEEDS=3;
+`endif
   function new(string n,uvm_component p); super.new(n,p); endfunction
 
   // DATA0 PID, randomized payload and USB CRC16. LS payload is limited to
@@ -788,12 +793,12 @@ class usb_phy_tx_random_traffic_test extends usb_base_test;
     phase.raise_objection(this); initialize();
     if($value$plusargs("PACKETS=%d",count)) begin end
     if(count<1) `uvm_fatal("PHY16_COUNT","PACKETS must be positive")
-    foreach(left[i]) begin left[i]=count; sent[i]=0; end
+    foreach(left[i]) begin left[i]=(i<ACTIVE_SPEEDS)?count:0; sent[i]=0; end
     foreach(pattern_hits[i,j]) pattern_hits[i][j]=0;
     foreach(transitions[i,j]) transitions[i][j]=0;
     previous=-1; hs_sof_count=0;
     while(left[0]+left[1]+left[2]>0) begin
-      choice=$urandom_range(2,0);
+      choice=$urandom_range(ACTIVE_SPEEDS-1,0);
       if(left[choice]==0) continue;
       // send_tx() completes and waits for packet release before returning.
       if(vif.tx_valid!==1'b0 || vif.rx_active!==1'b0)
@@ -814,7 +819,7 @@ class usb_phy_tx_random_traffic_test extends usb_base_test;
       while((vif.cycle_count%8)!=((offset+7)%8)) @(negedge vif.clk);
       send_tx(p);
     end
-    for(int speed=0;speed<3;speed++) begin
+    for(int speed=0;speed<ACTIVE_SPEEDS;speed++) begin
       `uvm_info("PHY16_COUNT",$sformatf("speed=%0d expected=%0d sent=%0d",speed,count,sent[speed]),UVM_LOW)
       if(sent[speed]!=count) `uvm_error("PHY16_COUNT","Incorrect packet count for a speed")
       if(count>=100) begin
@@ -822,7 +827,7 @@ class usb_phy_tx_random_traffic_test extends usb_base_test;
           if(pattern_hits[speed][pattern]==0)
             `uvm_error("PHY16_PATTERN",$sformatf("No packet for speed=%0d pattern=%0d",speed,pattern))
       end
-      for(int next_speed=0;next_speed<3;next_speed++) begin
+      for(int next_speed=0;next_speed<ACTIVE_SPEEDS;next_speed++) begin
         if(speed!=next_speed) begin
           `uvm_info("PHY16_TRANSITION",$sformatf("%0d -> %0d count=%0d",speed,next_speed,transitions[speed][next_speed]),UVM_LOW)
           if(count>=100 && transitions[speed][next_speed]==0)
@@ -831,7 +836,7 @@ class usb_phy_tx_random_traffic_test extends usb_base_test;
       end
     end
     `uvm_info("PHY16_SOF",$sformatf("HS SOF packets=%0d",hs_sof_count),UVM_LOW)
-    if(count>=100 && hs_sof_count==0) `uvm_error("PHY16_SOF","No HS SOF packet sent")
+    if(ACTIVE_SPEEDS==3 && count>=100 && hs_sof_count==0) `uvm_error("PHY16_SOF","No HS SOF packet sent")
     phase.drop_objection(this);
   endtask
 endclass
@@ -839,6 +844,11 @@ endclass
 class usb_phy_rx_random_packet_test extends usb_base_test;
   `uvm_component_utils(usb_phy_rx_random_packet_test)
   int count=500;
+`ifdef USE_NCO_CDR
+  localparam int ACTIVE_SPEEDS=2;
+`else
+  localparam int ACTIVE_SPEEDS=3;
+`endif
   function new(string n,uvm_component p); super.new(n,p); endfunction
 
   function usb_packet make_rx_data(int length, int pattern);
@@ -903,12 +913,12 @@ class usb_phy_rx_random_packet_test extends usb_base_test;
     phase.raise_objection(this); initialize();
     if($value$plusargs("PACKETS=%d",count)) begin end
     if(count<1) `uvm_fatal("PHY17_COUNT","PACKETS must be positive")
-    foreach(left[i]) begin left[i]=count; sent[i]=0; end
+    foreach(left[i]) begin left[i]=(i<ACTIVE_SPEEDS)?count:0; sent[i]=0; end
     foreach(phase_hits[i,j]) phase_hits[i][j]=0;
     foreach(pattern_hits[i,j]) pattern_hits[i][j]=0;
     hs_sof_count=0;
     while(left[0]+left[1]+left[2]>0) begin
-      choice=$urandom_range(2,0);
+      choice=$urandom_range(ACTIVE_SPEEDS-1,0);
       if(left[choice]==0) continue;
       if(vif.tx_valid!==1'b0 || vif.rx_active!==1'b0)
         `uvm_error("PHY17_SPEED_CHANGE","Speed change attempted while a path is active")
@@ -927,7 +937,7 @@ class usb_phy_rx_random_packet_test extends usb_base_test;
       `uvm_info("PHY17_CASE",$sformatf("speed=%0d bytes=%0d phase=%0d sync_drop=%0d sof=%0b",choice,p.data.size(),phase_index,sync_drop,p.sof),UVM_MEDIUM)
       drive_phase_packet(p,phase_index,sync_drop);
     end
-    for(int speed=0;speed<3;speed++) begin
+    for(int speed=0;speed<ACTIVE_SPEEDS;speed++) begin
       `uvm_info("PHY17_COUNT",$sformatf("speed=%0d expected=%0d sent=%0d",speed,count,sent[speed]),UVM_LOW)
       if(sent[speed]!=count) `uvm_error("PHY17_COUNT","Incorrect packet count for a speed")
       if(count>=100) begin
@@ -938,7 +948,7 @@ class usb_phy_rx_random_packet_test extends usb_base_test;
       end
     end
     `uvm_info("PHY17_SOF",$sformatf("HS SOF packets=%0d",hs_sof_count),UVM_LOW)
-    if(count>=100 && hs_sof_count==0) `uvm_error("PHY17_SOF","No HS SOF packet sent")
+    if(ACTIVE_SPEEDS==3 && count>=100 && hs_sof_count==0) `uvm_error("PHY17_SOF","No HS SOF packet sent")
     phase.drop_objection(this);
   endtask
 endclass
@@ -1170,7 +1180,11 @@ class usb_phy_reset_clock_mode_test extends usb_base_test;
   endtask
 
   task check_idle_speed_changes();
+`ifdef USE_NCO_CDR
+    for (int s = 0; s < 2; s++) begin
+`else
     for (int s = 0; s < 3; s++) begin
+`endif
       configure_speed(s);
       if (vif.tx_valid !== 1'b0 || vif.rx_active !== 1'b0)
         `uvm_error("PHY01_SPEED", $sformatf("PHY not idle before speed %0d packet", s))

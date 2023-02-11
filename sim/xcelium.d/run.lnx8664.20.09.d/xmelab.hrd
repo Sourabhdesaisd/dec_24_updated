@@ -1,0 +1,10 @@
+//
+// File created by:  xrun
+// Do not modify this file
+//
+-timescale
+1ps/1fs
+
+top_tb
+-ACCESS
++rwc

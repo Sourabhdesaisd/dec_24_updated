@@ -1,0 +1,42 @@
+//
+// File created by:  xrun
+// Do not modify this file
+//
+-INPUT
+"@source /tools/eda/cadence/XCELIUM2009/tools/methodology/UVM/CDNS-1.1d/additions/sv/files/tcl/uvm_sim.tcl"
++USB_SPEED=0
++PACKETS=500
++define+USE_NCO_CDR
++incdir+../env
++incdir+../sie_agent
++incdir+../usb_agent
++incdir+../tests
+-uvmhome
+/tools/eda/cadence/XCELIUM2009/tools/methodology/UVM/CDNS-1.1d
+-sv_lib
+/tools/eda/cadence/XCELIUM2009/tools/methodology/UVM/CDNS-1.1d/additions/sv/lib/64bit/libuvmpli.so
++UVM_TESTNAME=usb_phy_cdr_random_timing_test
+-SVSEED
+1
+-MESSAGES
+-RUN
+-SV_LIB
+/tools/eda/cadence/XCELIUM2009/tools/methodology/UVM/CDNS-1.1d/additions/sv/lib/64bit/libuvmdpi.so
++EMGRLOG
+usb_phy_cdr_random_timing_test_nco_speed0_seed1.log
+-XLSTIME
+1676152188
+-XLKEEP
+-XLMODE
+./xcelium.d/run.lnx8664.20.09.d
+-RUNMODE
+-CDSLIB
+./xcelium.d/run.lnx8664.20.09.d/cds.lib
+-HDLVAR
+./xcelium.d/run.lnx8664.20.09.d/hdl.var
+-XLNAME
+xrun
+-XLVERSION
+"TOOL:	xrun(64)	20.09-s009"
+-XLNAME
+./xcelium.d/run.lnx8664.20.09.d/login1-srv.nis.vivartan.com_338499

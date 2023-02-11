@@ -47,15 +47,15 @@ run:
 	  -svseed $(SEED) -access +rwc $(XRUN_FLAGS) -l $(LOG)
 	./check_log.sh $(LOG) UVM
 
-# Directed NCO tests. Each target guarantees the compile-time selector define.
+# Run the same selected test in either implementation.
 run_nco_ls:
-	$(MAKE) run CDR_IMPL=nco TEST=usb_phy_cdr_nco_ls_test USB_SPEED=0
+	$(MAKE) run CDR_IMPL=nco TEST=$(TEST) USB_SPEED=0
 
 run_nco_fs:
-	$(MAKE) run CDR_IMPL=nco TEST=usb_phy_cdr_nco_fs_test USB_SPEED=1
+	$(MAKE) run CDR_IMPL=nco TEST=$(TEST) USB_SPEED=1
 
-# Separate LS+FS NCO regression. This uses the Python 2 runner and the
-# dedicated test list so no HS NCO test is scheduled accidentally.
+# Candidate LS/FS inventory, excluding HS-only and mixed-speed profiles.
+# See docs/CDR_REVIEW.md for coverage and verification limitations.
 run_nco_regression:
 	CDR_IMPL=nco $(PYTHON2) MC_regression.py nco_testcase.f 0
 

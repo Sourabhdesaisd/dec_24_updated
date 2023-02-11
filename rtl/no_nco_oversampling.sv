@@ -9,7 +9,7 @@ module usb_fs_ls_oversampling #(
 );
 
     assign sample_enable =
-        phase_valid && (phase_count == (sample_phase - 1'b1));
+        phase_valid && (phase_count == (sample_phase - 2'd2));
 /*assign sample_enable =
         phase_valid && (phase_count == (sample_phase - 3'd3));*/
 

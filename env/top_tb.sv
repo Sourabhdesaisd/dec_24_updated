@@ -25,6 +25,15 @@ module top_tb #(
 
   usb_if vif(clk);
 
+`ifdef USE_NCO_CDR
+  // Fail explicitly if a test switches to HS during an LS/FS-only NCO run.
+  always @(negedge clk) begin
+    if (vif.rst_n === 1'b1 &&
+        ((vif.speed === 2'b10) || (dut.speed === 2'b10)))
+      $fatal(1, "NCO regression supports LS and FS only; HS was requested or entered");
+  end
+`endif
+
   initial
     vif.cycle_count = 0;
 
@@ -247,6 +256,19 @@ module top_tb #(
   assign vif.cdr_nco_ce         = dut.dut_cdr.u_cdr.ce;
   assign vif.cdr_nco_locked     = dut.dut_cdr.u_cdr.locked;
   assign vif.cdr_nco_lock_state = dut.dut_cdr.u_cdr.fsm_state;
+  assign vif.cdr_nco_phase = dut.dut_cdr.u_cdr.phase;
+  assign vif.cdr_nco_step = dut.dut_cdr.u_cdr.step_eff;
+  assign vif.cdr_nco_step_nom = dut.dut_cdr.u_cdr.step_nom;
+  assign vif.cdr_nco_phase_adj = dut.dut_cdr.u_cdr.p_adj_g;
+  assign vif.cdr_nco_reset_phase = dut.dut_cdr.u_cdr.reset_phase;
+  assign vif.cdr_nco_acc_reset = dut.dut_cdr.u_cdr.acc_reset | ~dut.dut_cdr.u_cdr.en_eff;
+  assign vif.cdr_nco_data_strobe = dut.dut_cdr.u_cdr.data_strobe;
+  assign vif.cdr_nco_early_strobe = dut.dut_cdr.u_cdr.early_strobe;
+  assign vif.cdr_nco_ted_valid = dut.dut_cdr.u_cdr.ted_valid;
+  assign vif.cdr_nco_edge = dut.dut_cdr.u_cdr.edge_w;
+  assign vif.cdr_nco_dg_enabled = (dut.dut_cdr.u_cdr.dg_w > 1);
+  assign vif.cdr_nco_sync_dp = dut.dut_cdr.u_cdr.d_p_sync;
+  assign vif.cdr_nco_sync_dm = dut.dut_cdr.u_cdr.d_n_sync;
 
   assign vif.cdr_is_hs       = dut.dut_cdr.u_cdr.is_hs;
   assign vif.cdr_hs_en       = 1'b0;
@@ -268,6 +290,19 @@ module top_tb #(
   assign vif.cdr_nco_ce         = 1'b0;
   assign vif.cdr_nco_locked     = 1'b0;
   assign vif.cdr_nco_lock_state = 2'b00;
+  assign vif.cdr_nco_phase = '0;
+  assign vif.cdr_nco_step = '0;
+  assign vif.cdr_nco_step_nom = '0;
+  assign vif.cdr_nco_phase_adj = '0;
+  assign vif.cdr_nco_reset_phase = '0;
+  assign vif.cdr_nco_acc_reset = 1'b0;
+  assign vif.cdr_nco_data_strobe = 1'b0;
+  assign vif.cdr_nco_early_strobe = 1'b0;
+  assign vif.cdr_nco_ted_valid = 1'b0;
+  assign vif.cdr_nco_edge = 1'b0;
+  assign vif.cdr_nco_dg_enabled = 1'b0;
+  assign vif.cdr_nco_sync_dp = 1'b0;
+  assign vif.cdr_nco_sync_dm = 1'b0;
 
   // Non-NCO hierarchy includes the usb_cdr_sel.u_cdr wrapper level.
   // The previous testbench omitted this level and therefore referenced

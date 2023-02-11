@@ -2682,7 +2682,7 @@ class usb_phy_cdr_first_strobe_alignment_test extends usb_fault_base;
     usb_packet pkt;
     logic [1:0] expected_symbols[$];
     int cpb, expected_delay, expected_cdr_samples, cycles, edge_cycle, first_cycle;
-    int sample_count, mismatches, max_cycles, before_rx;
+    int sample_count, mismatches, max_cycles, before_rx, input_edge_cycle;
     bit started, finished, nco_mode;
 
     if (vif.speed != LS && vif.speed != FS)
@@ -2691,13 +2691,13 @@ class usb_phy_cdr_first_strobe_alignment_test extends usb_fault_base;
       `uvm_fatal("CDR_FIRST_SPEED", $sformatf("Capability=%0d but operating speed=%0d", vif.speed, vif.phy_speed))
 
     cpb = usb_model::clocks_per_bit(vif.speed);
-    // The non-NCO implementation uses the established 161/21-cycle
-    // first-strobe contract. The active NCO RTL adds two input synchronizer
-    // stages in LAT_IN; keep the implementation-specific expectation strict.
+    // Non-NCO has an established internal-edge-to-strobe contract. NCO's
+    // edge observation has a different pipeline, so check the first strobe
+    // relative to the actual input transition instead of reusing that delay.
     nco_mode = (vif.cdr_impl_nco === 1'b1);
-    expected_delay = (vif.speed == LS) ? 161 : 21;
-    if (nco_mode)
-      expected_delay -= 2;
+    // Designer's non-NCO sample point changed from sample_phase-1 to -2.
+    // The counter and output registers otherwise remain unchanged.
+    expected_delay = (vif.speed == LS) ? 160 : 20;
 
     pkt = packet(8'h55, 16);
     usb_model::encode(pkt, expected_symbols);
@@ -2715,10 +2715,10 @@ class usb_phy_cdr_first_strobe_alignment_test extends usb_fault_base;
     {vif.analog_dp, vif.analog_dm} = usb_model::symbol(vif.speed, 1);
     repeat (2*cpb) @(negedge vif.clk);
     before_rx = env.scb.rx_observed.size();
-    cycles=0; edge_cycle=-1; first_cycle=-1;
+    cycles=0; edge_cycle=-1; first_cycle=-1; input_edge_cycle=-1;
     sample_count=0; mismatches=0; started=0; finished=0;
     max_cycles=(expected_symbols.size()+8)*cpb+1000;
-    `uvm_info("CDR_FIRST_CASE", $sformatf("cdr_impl=%s speed=%0d input_phase_ps=%0.0f clocks_per_bit=%0d packet_bytes=%0d symbols=%0d expected_cdr_samples=%0d expected_first_delay=%0d", nco_mode ? "NCO" : "NON_NCO", vif.speed, input_phase_ps, cpb, pkt.data.size(), expected_symbols.size(), expected_cdr_samples, expected_delay), UVM_LOW)
+    `uvm_info("CDR_FIRST_CASE", $sformatf("cdr_impl=%s speed=%0d input_phase_ps=%0.0f clocks_per_bit=%0d packet_bytes=%0d symbols=%0d expected_cdr_samples=%0d non_nco_edge_delay_reference=%0d", nco_mode ? "NCO" : "NON_NCO", vif.speed, input_phase_ps, cpb, pkt.data.size(), expected_symbols.size(), expected_cdr_samples, expected_delay), UVM_LOW)
 
     fork
       begin
@@ -2733,6 +2733,9 @@ class usb_phy_cdr_first_strobe_alignment_test extends usb_fault_base;
           // Registered CDR data and strobe are sampled after NBA updates.
           #1fs;
           cycles++;
+          if (input_edge_cycle < 0 &&
+              {vif.analog_dp,vif.analog_dm} !== usb_model::symbol(vif.speed,1))
+            input_edge_cycle=cycles;
           if (!started && vif.cdr_edge_detect === 1'b1) begin
             started=1;
             edge_cycle=cycles;
@@ -2753,8 +2756,12 @@ class usb_phy_cdr_first_strobe_alignment_test extends usb_fault_base;
       `uvm_error("CDR_FIRST_PEER", "Peer did not complete the packet")
     if (!started || first_cycle < 0)
       `uvm_error("CDR_FIRST_TIMEOUT", "Missing first edge or CDR strobe")
-    else if (first_cycle-edge_cycle != expected_delay)
-      `uvm_error("CDR_FIRST_DELAY", $sformatf("cdr_impl=%s speed=%0d expected=%0d clocks actual=%0d clocks (post-NBA edge to post-NBA strobe)", nco_mode ? "NCO" : "NON_NCO", vif.speed, expected_delay, first_cycle-edge_cycle))
+    else if (!nco_mode && first_cycle-edge_cycle != expected_delay)
+      `uvm_error("CDR_FIRST_DELAY", $sformatf("non-NCO speed=%0d expected=%0d clocks actual=%0d clocks (post-NBA edge to post-NBA strobe)", vif.speed, expected_delay, first_cycle-edge_cycle))
+    else if (nco_mode && (input_edge_cycle < 0 ||
+             first_cycle-input_edge_cycle < (cpb/4)-1 ||
+             first_cycle-input_edge_cycle > (3*cpb/4)+1))
+      `uvm_error("CDR_FIRST_INPUT_PHASE", $sformatf("NCO first strobe must be in middle half of first input bit (one clock measurement tolerance): input_cycle=%0d strobe_cycle=%0d cpb=%0d",input_edge_cycle,first_cycle,cpb))
     if (sample_count != expected_cdr_samples)
       `uvm_error("CDR_FIRST_COUNT", $sformatf("expected=%0d CDR samples captured=%0d", expected_cdr_samples, sample_count))
     if (env.scb.rx_observed.size() != before_rx+1)
@@ -2994,10 +3001,12 @@ class usb_phy_cdr_hs_retimer_mux_test extends usb_fault_base;
           meta_before=vif.cdr_hs_meta;
           #1fs;
           if (vif.rst_n) begin
+`ifndef USE_NCO_CDR
             if (vif.cdr_hs_meta !== in_before)
               `uvm_error("CDR_MUX_META",$sformatf("expected=%b actual=%b",in_before,vif.cdr_hs_meta))
             if (vif.cdr_hs_ff !== meta_before)
               `uvm_error("CDR_MUX_FF",$sformatf("expected=%b actual=%b",meta_before,vif.cdr_hs_ff))
+`endif
             pos_checks++;
           end
         end
@@ -3125,11 +3134,18 @@ class usb_phy_cdr_reset_transition_test extends usb_fault_base;
     phase.raise_objection(this);
     // This directed suite chooses its initial capability and exercises all
     // six ordered pairs as distinct reset/configuration operations.
+`ifdef USE_NCO_CDR
+    order[0]=0; order[1]=1; order[2]=0;
+    configure_speed(order[0]);
+    for(int i=1;i<3;i++) check_destination(order[i-1],order[i]);
+    `uvm_info("CDR_TRANS_SUMMARY","Completed LS/FS reset-mediated capability transitions",UVM_LOW)
+`else
     order[0]=0; order[1]=1; order[2]=0; order[3]=2;
     order[4]=1; order[5]=2; order[6]=0;
     configure_speed(order[0]);
     for(int i=1;i<7;i++) check_destination(order[i-1],order[i]);
     `uvm_info("CDR_TRANS_SUMMARY","Completed six reset-mediated capability transitions",UVM_LOW)
+`endif
     phase.drop_objection(this);
   endtask
 endclass

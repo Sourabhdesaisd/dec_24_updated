@@ -134,6 +134,12 @@ interface usb_if(input logic clk);
   logic       cdr_nco_ce;
   logic       cdr_nco_locked;
   logic [1:0] cdr_nco_lock_state;
+  logic [23:0] cdr_nco_phase, cdr_nco_step, cdr_nco_step_nom;
+  logic signed [23:0] cdr_nco_phase_adj;
+  logic [23:0] cdr_nco_reset_phase;
+  logic cdr_nco_acc_reset, cdr_nco_data_strobe, cdr_nco_early_strobe;
+  logic cdr_nco_ted_valid, cdr_nco_edge, cdr_nco_dg_enabled;
+  logic cdr_nco_sync_dp, cdr_nco_sync_dm;
 
 
   // ----------------------------------------------------------

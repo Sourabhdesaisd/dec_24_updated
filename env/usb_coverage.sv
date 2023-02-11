@@ -160,6 +160,22 @@ class usb_coverage extends uvm_subscriber #(usb_packet);
     speed_x_interval: cross cp_speed, cp_interval;
   endgroup
 
+  // Event coverage only; nonzero corrections are not required in every test.
+  covergroup nco_correction_cg with function sample(int speed, int phase_adj,
+                                                      int step_offset, bit locked);
+    option.per_instance=1;
+    cp_speed: coverpoint speed { bins ls={0}; bins fs={1}; }
+    cp_phase: coverpoint phase_adj {
+      bins negative={[$:-1]}; bins zero={0}; bins positive={[1:$]};
+    }
+    cp_frequency: coverpoint step_offset {
+      bins negative={[$:-1]}; bins zero={0}; bins positive={[1:$]};
+    }
+    cp_lock: coverpoint locked { bins acquire={0}; bins track={1}; }
+    speed_phase: cross cp_speed, cp_phase;
+    speed_frequency: cross cp_speed, cp_frequency;
+  endgroup
+
   function new(string n, uvm_component p);
     super.new(n,p);
     tx_imp=new("tx_imp",this); rx_imp=new("rx_imp",this);
@@ -167,7 +183,7 @@ class usb_coverage extends uvm_subscriber #(usb_packet);
     packet_cg=new(); control_cg=new(); test_request_cg=new();
     rx_event_cg=new(); reset_cg=new();
     cdr_implementation_cg=new(); nco_lock_cg=new();
-    nco_ce_cg=new(); nco_strobe_interval_cg=new();
+    nco_ce_cg=new(); nco_strobe_interval_cg=new(); nco_correction_cg=new();
   endfunction
 
   function void build_phase(uvm_phase phase);
@@ -262,6 +278,13 @@ class usb_coverage extends uvm_subscriber #(usb_packet);
           if (vif.cdr_impl_nco === 1'b1 &&
               vif.cdr_nco_taps_valid === 1'b1) begin
             nco_ce_cg.sample(int'(vif.phy_speed), vif.cdr_nco_ce);
+            if (vif.cdr_nco_ce === 1'b1 && vif.cdr_nco_ted_valid === 1'b1 &&
+                !$isunknown({vif.cdr_nco_phase_adj,vif.cdr_nco_step,
+                             vif.cdr_nco_step_nom,vif.cdr_nco_locked}))
+              nco_correction_cg.sample(int'(vif.phy_speed),
+                  int'($signed(vif.cdr_nco_phase_adj)),
+                  int'(vif.cdr_nco_step)-int'(vif.cdr_nco_step_nom),
+                  vif.cdr_nco_locked);
 
             if (!$isunknown({vif.cdr_nco_lock_state,
                              vif.cdr_nco_locked})) begin

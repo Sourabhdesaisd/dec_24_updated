@@ -24,9 +24,9 @@ module usb2_cdr_sampler #(
     input  wire                early_en,
     output wire                sample_tap,
     output wire                sel_o,
-    output wire                recovered_bit_clk,
-    output wire                dp_out,
-    output wire                dm_out,
+    output reg                 recovered_bit_clk,
+    output reg                 dp_out,
+    output reg                 dm_out,
     output reg                 recovered_data,
     output wire                rx_bit_valid
 );
@@ -44,18 +44,22 @@ module usb2_cdr_sampler #(
     wire dp_new = d_p_sync;
     wire dm_new = d_n_sync;
 
-    reg dp_hold, dm_hold;
+    // strobe and line values registered together: outputs come 1 clk later, glitch free
+    assign rx_bit_valid = recovered_bit_clk;
+
     always @(posedge clk_sys or negedge rstn) begin
         if (!rstn) begin
-            dp_hold <= 1'b1; dm_hold <= 1'b0;
-        end else if (ctr) begin
-            dp_hold <= dp_new;
-            dm_hold <= dm_new;
+            recovered_bit_clk <= 1'b0;
+            dp_out            <= 1'b1;
+            dm_out            <= 1'b0;
+        end else begin
+            recovered_bit_clk <= ctr;
+            if (ctr) begin
+                dp_out <= dp_new;
+                dm_out <= dm_new;
+            end
         end
     end
-    assign dp_out       = ctr ? dp_new : dp_hold;
-    assign dm_out       = ctr ? dm_new : dm_hold;
-    assign rx_bit_valid = ctr;
 
     // internal recovered bit: still taken at the data strobe (needs the sample window), not a top-level output
     always @(posedge clk_sys or negedge rstn) begin
@@ -63,5 +67,4 @@ module usb2_cdr_sampler #(
         else if (bit_strobe) recovered_data <= sample_tap;
     end
 
-    assign recovered_bit_clk = early_en ? (early_strobe & ce) : (bit_strobe & ce);
 endmodule
