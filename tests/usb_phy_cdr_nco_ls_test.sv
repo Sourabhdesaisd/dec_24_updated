@@ -190,6 +190,17 @@ class usb_phy_cdr_nco_ls_test extends usb_phy_cdr_first_strobe_alignment_test;
             `uvm_error("NCO_LS_LOCK_CONSISTENCY",
               "locked=1 observed outside TRACK state")
           end
+
+          if ((vif.cdr_nco_lock_state == NCO_STATE_TRACK) &&
+              (vif.cdr_nco_locked !== 1'b1)) begin
+            `uvm_error("NCO_LS_LOCK_CONSISTENCY",
+              "TRACK state observed without locked=1")
+          end
+          else if ((vif.cdr_nco_lock_state != NCO_STATE_TRACK) &&
+                   (vif.cdr_nco_locked !== 1'b0)) begin
+            `uvm_error("NCO_LS_LOCK_CONSISTENCY",
+              "locked=1 observed outside TRACK state")
+          end
         end
       end
     join
@@ -200,6 +211,8 @@ class usb_phy_cdr_nco_ls_test extends usb_phy_cdr_first_strobe_alignment_test;
       `uvm_error("NCO_LS_LOCK_ACQUIRE", "ACQUIRE state was not observed during packet reception")
     if (!saw_track)
       `uvm_error("NCO_LS_LOCK_TRACK", "TRACK state was not reached during packet reception")
+    if (!saw_loss)
+      `uvm_error("NCO_LS_LOCK_LOSS", "Qualified LS EOP did not move the CDR into LOSS")
 
     `uvm_info("NCO_LS_SUMMARY",
       $sformatf("NCO LS complete: IDLE=%0b ACQUIRE=%0b TRACK=%0b LOSS=%0b; core=480 MHz; OS=40; CE=1/8",
@@ -209,4 +222,5 @@ class usb_phy_cdr_nco_ls_test extends usb_phy_cdr_first_strobe_alignment_test;
     phase.drop_objection(this);
   endtask
 endclass
+
 

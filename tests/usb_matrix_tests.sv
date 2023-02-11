@@ -1101,13 +1101,9 @@ class usb_phy_cdr_out_of_range_test extends usb_fault_base;
     real ppm;
     real period_ps;
 
-    int cpb;
-
     phase.raise_objection(this);
 
     initialize();
-
-    cpb = usb_model::clocks_per_bit(vif.speed);
 
     for (int sign = -1; sign <= 1; sign += 2) begin
 
@@ -1121,8 +1117,12 @@ class usb_phy_cdr_out_of_range_test extends usb_fault_base;
 
       usb_model::encode(p, b);
 
-      period_ps =
-        2083.333333 * cpb * (1.0 + ppm / 1000000.0);
+      // ppm describes source frequency. A positive offset means a faster
+      // transmitter and therefore a shorter USB bit period.
+      period_ps = usb_model::bit_period_ps(vif.speed, ppm);
+      if (period_ps <= 0.0)
+        `uvm_fatal("CDR_OUT_OF_RANGE_PERIOD",
+          $sformatf("Invalid peer bit period: speed=%0d ppm=%0.1f", vif.speed, ppm))
 
       observe_begin();
 
@@ -1795,3 +1795,4 @@ class usb_phy_cdr_edge_jitter_characterization_test
   endtask
 
 endclass
+

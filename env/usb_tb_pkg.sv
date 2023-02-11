@@ -16,6 +16,7 @@ package usb_tb_pkg;
   `include "usb_phy_rx_fixed_random_test.sv"
   `include "usb_fault_tests.sv"
   `include "usb_phy_cdr_nco_ls_test.sv"
+  `include "usb_phy_cdr_nco_fs_test.sv"
   `include "usb_phy_rx_fault_matrix_fixed_test.sv"
   `include "usb_phy_rx_drain_tail_matrix_test.sv"
   `include "usb_phy_cdr_fixed_random_test.sv"
@@ -50,4 +51,5 @@ package usb_tb_pkg;
   `include "usb_extended_recovery_tests.sv"
   `include "usb_control_tests.sv"
 endpackage
+
 

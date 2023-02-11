@@ -8,6 +8,7 @@
 # HS NCO is intentionally not enabled by the targets below.
 
 XRUN       ?= xrun
+PYTHON2    ?= python2
 TEST       ?= usb_phy_tx_test
 USB_SPEED  ?= 1
 SEED       ?= 1
@@ -19,14 +20,25 @@ EB_LOG     ?= eb_model.log
 
 ifeq ($(CDR_IMPL),nco)
 CDR_SELECT_FLAGS := +define+USE_NCO_CDR
+ifneq ($(filter $(USB_SPEED),0 1),$(USB_SPEED))
+$(error NCO verification is currently limited to LS (USB_SPEED=0) and FS (USB_SPEED=1); HS is excluded)
+endif
 else ifeq ($(CDR_IMPL),non_nco)
 CDR_SELECT_FLAGS :=
 else
 $(error Unsupported CDR_IMPL='$(CDR_IMPL)'. Use CDR_IMPL=nco or CDR_IMPL=non_nco)
 endif
 
+# Do not let a manual XRUN_FLAGS define select NCO while the report/log name
+# says non_nco. Use CDR_IMPL=nco so compile selection and run metadata agree.
+ifneq ($(findstring +define+USE_NCO_CDR,$(XRUN_FLAGS)),)
+ifneq ($(CDR_IMPL),nco)
+$(error Do not pass USE_NCO_CDR through XRUN_FLAGS; use CDR_IMPL=nco)
+endif
+endif
+
 .PHONY: run run_nco_ls run_nco_fs run_non_nco_ls run_non_nco_fs \
-        clean eb_unit eb_model eb_sweep cdr_unit
+        run_nco_regression run_non_nco_regression clean eb_unit eb_model eb_sweep cdr_unit
 
 # Generic run. The implementation define is passed to Xcelium at compile time.
 run:
@@ -41,6 +53,15 @@ run_nco_ls:
 
 run_nco_fs:
 	$(MAKE) run CDR_IMPL=nco TEST=usb_phy_cdr_nco_fs_test USB_SPEED=1
+
+# Separate LS+FS NCO regression. This uses the Python 2 runner and the
+# dedicated test list so no HS NCO test is scheduled accidentally.
+run_nco_regression:
+	CDR_IMPL=nco $(PYTHON2) MC_regression.py nco_testcase.f 0
+
+# Existing non-NCO tests/regression remain selected explicitly.
+run_non_nco_regression:
+	CDR_IMPL=non_nco $(PYTHON2) MC_regression.py testcase.f 0
 
 # Explicit non-NCO LS/FS entry points; default behavior remains non-NCO.
 run_non_nco_ls:
@@ -74,4 +95,5 @@ cdr_unit:
 
 clean:
 	rm -rf xcelium.d xrun.log xrun.history xrun.key waves.shm
+
 
