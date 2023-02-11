@@ -25,6 +25,15 @@ module usb_fs_ls_sync_deglitch #(
     // Two-flop synchronizer
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
+            // constant reset value = FS J idle (D+ = 1, D- = 0); the speed-dependent
+            // idle level is loaded synchronously below while the core is disabled
+            dp_meta <= 1'b1;
+            dp_ff   <= 1'b1;
+
+            dm_meta <= 1'b0;
+            dm_ff   <= 1'b0;
+        end
+        else if (!en) begin
             dp_meta <= idle_dp;
             dp_ff   <= idle_dp;
 
@@ -58,8 +67,8 @@ module usb_fs_ls_sync_deglitch #(
 
             always_ff @(posedge clk or negedge rst_n) begin
                 if (!rst_n) begin
-                    dp_filtered <= idle_dp;
-                    dm_filtered <= idle_dm;
+                    dp_filtered <= 1'b1;     // constant reset = FS J idle
+                    dm_filtered <= 1'b0;     // (idle_dp / idle_dm loaded in the !en branch)
 
                     dp_count <= '0;
                     dm_count <= '0;

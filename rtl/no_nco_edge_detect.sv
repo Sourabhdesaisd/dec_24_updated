@@ -13,7 +13,7 @@ module usb_fs_ls_edge_detect (
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n)
-            dp_prev <= idle_dp;
+            dp_prev <= 1'b1;         // constant reset = FS J idle; idle_dp loaded in the !en branch
         else if (!en)
             dp_prev <= idle_dp;
         else

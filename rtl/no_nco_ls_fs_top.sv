@@ -165,8 +165,8 @@ module usb_fs_ls_cdr_core #(
     always_ff @(posedge clk or negedge rst_n) begin
 
         if (!rst_n) begin
-            dp_out        <= idle_dp;   // idle level of the selected speed
-            dm_out        <= idle_dm;
+            dp_out        <= 1'b1;      // constant reset = FS J idle; the idle level of the
+            dm_out        <= 1'b0;      // selected speed is loaded in the !core_en branch below
             cdr_strobe    <= 1'b0;
             recovered_clk <= 1'b0;
         end
